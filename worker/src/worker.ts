@@ -28,11 +28,24 @@ const API_PATHS = [
 
 const app = new Hono<HonoCustomType>()
 //cors
-app.use('/*', cors());
+app.use('/*', async (c, next) => {
+	const origin = c.env.FRONTEND_URL || '*';
+	return cors({
+		origin: origin,
+		allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+		allowHeaders: [
+			'Content-Type', 'Authorization',
+			'x-custom-auth', 'x-admin-auth',
+			'x-user-token', 'x-user-access-token',
+			'x-lang', 'x-fingerprint',
+		],
+		maxAge: 86400,
+	})(c, next);
+});
 // error handler
 app.onError((err, c) => {
 	console.error(err)
-	return c.text(`${err.name} ${err.message}`, 500)
+	return c.text("Internal Server Error", 500)
 })
 // global middlewares
 app.use('/*', async (c, next) => {
@@ -67,6 +80,10 @@ app.use('/*', async (c, next) => {
 		|| c.req.path.startsWith("/external/api/send_mail")
 		|| c.req.path.startsWith("/user_api/register")
 		|| c.req.path.startsWith("/user_api/verify_code")
+		|| c.req.path.startsWith("/user_api/login")
+		|| c.req.path.startsWith("/open_api/admin_login")
+		|| c.req.path.startsWith("/open_api/site_login")
+		|| c.req.path.startsWith("/api/address_login")
 	) {
 		const reqIp = c.req.raw.headers.get("cf-connecting-ip")
 		if (reqIp && c.env.RATE_LIMITER) {

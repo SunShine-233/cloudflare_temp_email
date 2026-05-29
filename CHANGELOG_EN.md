@@ -17,6 +17,16 @@
 - fix: |Admin| Hash address passwords in the frontend before admin reset requests, and make the backend accept and store only the hash instead of plaintext
 - fix: |Address| Stop returning stored address password hashes from the admin address list and user bound-address list APIs to avoid exposing sensitive fields
 
+### Security
+
+- fix: |Worker| Tighten CORS from permissive `cors()` to only allow `FRONTEND_URL` origin, with explicit allowed methods and headers
+- fix: |Worker| Replace template-literal interpolation of `cleanDays` in cleanup SQL with parameterized queries (`?` binding) to eliminate SQL injection risk
+- fix: |Worker| Add `Number.isFinite` and `Number.isInteger` validation on `cleanDays` to reject NaN/Infinity
+- fix: |Worker| Global error handler no longer returns internal error details; responds with generic `Internal Server Error`
+- fix: |Worker| Address JWTs now include a 30-day `exp` claim (previously no expiration)
+- fix: |Worker| Random password generation switched from `Math.random()` to `crypto.getRandomValues()`
+- fix: |Worker| Login endpoints (`/user_api/login`, `/open_api/admin_login`, `/open_api/site_login`, `/api/address_login`) added to rate limiter
+
 ### Improvements
 
 ## v1.8.0

@@ -128,7 +128,9 @@ const showPassword = async (c: Context<HonoCustomType>) => {
     ).bind(id).first("name");
     const jwt = await Jwt.sign({
         address: name,
-        address_id: id
+        address_id: id,
+        exp: Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60,
+        iat: Math.floor(Date.now() / 1000),
     }, c.env.JWT_SECRET, "HS256")
     return c.json({ jwt });
 };

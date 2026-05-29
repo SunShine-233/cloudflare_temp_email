@@ -72,10 +72,12 @@ export default {
             return c.text(msgs.InvalidEmailOrPasswordMsg, 401);
         }
 
-        // 创建JWT
+        // 创建JWT (30-day expiration)
         const jwt = await Jwt.sign({
             address: address.name,
-            address_id: address.id
+            address_id: address.id,
+            exp: Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60,
+            iat: Math.floor(Date.now() / 1000),
         }, c.env.JWT_SECRET, "HS256");
 
         return c.json({
