@@ -17,6 +17,16 @@
 - fix: |Admin| 管理员重置邮箱地址密码时改为前端 SHA-256 后提交，后端只接受并存储哈希值，避免该接口继续接收明文密码
 - fix: |Address| 管理员邮箱地址列表与用户绑定地址列表不再返回已存储的地址密码哈希值，避免列表接口暴露敏感字段
 
+### Security
+
+- fix: |Worker| CORS 策略从全放行 (`cors()`) 收紧为仅允许 `FRONTEND_URL` 来源，显式限制允许的方法与头部
+- fix: |Worker| 清理函数中的 `cleanDays` 从模板字符串拼接改为参数化查询 (`?` 绑定)，消除 SQL 注入风险
+- fix: |Worker| `cleanDays` 增加 `Number.isFinite` 与 `Number.isInteger` 校验，拒绝 NaN/Infinity
+- fix: |Worker| 全局错误处理不再返回内部错误信息，统一响应 `Internal Server Error`
+- fix: |Worker| 邮箱地址 JWT 增加 30 天过期时间 (`exp`)，此前无过期
+- fix: |Worker| 随机密码生成从 `Math.random()` 改为 `crypto.getRandomValues()`
+- fix: |Worker| 登录端点（`/user_api/login`、`/open_api/admin_login`、`/open_api/site_login`、`/api/address_login`）加入速率限制
+
 ### Improvements
 
 ## v1.8.0

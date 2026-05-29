@@ -261,9 +261,11 @@ export function updateAddressUpdatedAt(
 
 export const generateRandomPassword = (): string => {
     const charset = "abcdefghijklmnopqrstuvwxyz0123456789";
+    const randomBytes = new Uint8Array(8);
+    crypto.getRandomValues(randomBytes);
     let password = "";
     for (let i = 0; i < 8; i++) {
-        password += charset.charAt(Math.floor(Math.random() * charset.length));
+        password += charset.charAt(randomBytes[i] % charset.length);
     }
     return password;
 }
@@ -420,10 +422,12 @@ export const newAddress = async (
             // 如果启用地址密码功能，自动生成密码
             const generatedPassword = await generatePasswordForAddress(c, address);
 
-            // create jwt
+            // create jwt (30-day expiration)
             const jwt = await Jwt.sign({
                 address: address,
-                address_id: address_id
+                address_id: address_id,
+                exp: Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60,
+                iat: Math.floor(Date.now() / 1000),
             }, c.env.JWT_SECRET, "HS256")
             return {
                 jwt: jwt,
@@ -468,50 +472,54 @@ export const cleanup = async (
     cleanDays: number | undefined | null
 ): Promise<boolean> => {
     const msgs = i18n.getMessagesbyContext(c);
-    if (!cleanType || typeof cleanDays !== 'number' || cleanDays < 0 || cleanDays > 1000) {
+    if (!cleanType || typeof cleanDays !== 'number' || !Number.isFinite(cleanDays) || cleanDays < 0 || cleanDays > 1000 || !Number.isInteger(cleanDays)) {
         throw new Error(msgs.InvalidCleanupConfigMsg)
     }
     console.log(`Cleanup ${cleanType} before ${cleanDays} days`);
+    const dateModifier = `-${cleanDays} day`;
     switch (cleanType) {
         case "inactiveAddress":
             await batchDeleteAddressWithData(
                 c,
-                `updated_at < datetime('now', '-${cleanDays} day')`
+                `updated_at < datetime('now', ?)`,
+                [dateModifier]
             )
             break;
         case "addressCreated":
             await batchDeleteAddressWithData(
                 c,
-                `created_at < datetime('now', '-${cleanDays} day')`
+                `created_at < datetime('now', ?)`,
+                [dateModifier]
             )
             break;
         case "unboundAddress":
             await batchDeleteAddressWithData(
                 c,
-                `id NOT IN (SELECT address_id FROM users_address) AND created_at < datetime('now', '-${cleanDays} day')`
+                `id NOT IN (SELECT address_id FROM users_address) AND created_at < datetime('now', ?)`,
+                [dateModifier]
             )
             break;
         case "mails":
-            await c.env.DB.prepare(`
-                DELETE FROM raw_mails WHERE created_at < datetime('now', '-${cleanDays} day')`
-            ).run();
+            await c.env.DB.prepare(
+                `DELETE FROM raw_mails WHERE created_at < datetime('now', ?)`
+            ).bind(dateModifier).run();
             break;
         case "mails_unknow":
-            await c.env.DB.prepare(`
-                DELETE FROM raw_mails WHERE address NOT IN
-                (select name from address) AND created_at < datetime('now', '-${cleanDays} day')`
-            ).run();
+            await c.env.DB.prepare(
+                `DELETE FROM raw_mails WHERE address NOT IN`
+                + ` (select name from address) AND created_at < datetime('now', ?)`
+            ).bind(dateModifier).run();
             break;
         case "sendbox":
-            await c.env.DB.prepare(`
-                DELETE FROM sendbox WHERE created_at < datetime('now', '-${cleanDays} day')`
-            ).run();
+            await c.env.DB.prepare(
+                `DELETE FROM sendbox WHERE created_at < datetime('now', ?)`
+            ).bind(dateModifier).run();
             break;
         case "emptyAddress":
-            // Delete addresses that have no emails and were created more than N days ago
             await batchDeleteAddressWithData(
                 c,
-                `name NOT IN (SELECT DISTINCT address FROM raw_mails WHERE address IS NOT NULL) AND created_at < datetime('now', '-${cleanDays} day')`
+                `name NOT IN (SELECT DISTINCT address FROM raw_mails WHERE address IS NOT NULL) AND created_at < datetime('now', ?)`,
+                [dateModifier]
             )
             break;
         default:
@@ -523,31 +531,32 @@ export const cleanup = async (
 const batchDeleteAddressWithData = async (
     c: Context<HonoCustomType>,
     addressQueryCondition: string,
+    params: unknown[] = [],
 ): Promise<boolean> => {
     await c.env.DB.prepare(
         `DELETE FROM raw_mails WHERE address IN ( ` +
         `SELECT name FROM address WHERE ${addressQueryCondition})`
-    ).run();
+    ).bind(...params).run();
     await c.env.DB.prepare(
         `DELETE FROM sendbox WHERE address IN ( ` +
         `SELECT name FROM address WHERE ${addressQueryCondition})`
-    ).run();
+    ).bind(...params).run();
     await c.env.DB.prepare(
         `DELETE FROM auto_reply_mails WHERE address IN ( ` +
         `SELECT name FROM address WHERE ${addressQueryCondition})`
-    ).run();
+    ).bind(...params).run();
     await c.env.DB.prepare(
         `DELETE FROM address_sender WHERE address IN ( ` +
         `SELECT name FROM address WHERE ${addressQueryCondition})`
-    ).run();
+    ).bind(...params).run();
     await c.env.DB.prepare(
         `DELETE FROM users_address WHERE address_id IN ( ` +
         `SELECT id FROM address WHERE ${addressQueryCondition})`
-    ).run();
+    ).bind(...params).run();
     // delete address
-    await c.env.DB.prepare(`
-        DELETE FROM address WHERE ${addressQueryCondition}`
-    ).run();
+    await c.env.DB.prepare(
+        `DELETE FROM address WHERE ${addressQueryCondition}`
+    ).bind(...params).run();
     return true;
 }
 
